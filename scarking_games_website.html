@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SCARKING GAMES | Coin Catcher</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; overflow: hidden; touch-action: manipulation;
+    font-family: system-ui, sans-serif; color: #fff;
+    background: radial-gradient(circle at top, #243b70, #10162e 70%);
+    display: flex; justify-content: center; align-items: center;
+  }
+  .wrap { width: min(100vw, 520px); padding: 14px; }
+  header { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; }
+  h1 { font-size: clamp(22px, 6vw, 30px); margin:0; letter-spacing:.4px; }
+  .scorebox { background:#ffffff18; border:1px solid #ffffff30; border-radius:14px; padding:8px 12px; font-weight:700; }
+  #game {
+    position:relative; height:min(68vh, 590px); min-height:390px; overflow:hidden;
+    border:2px solid #ffffff35; border-radius:22px;
+    background: linear-gradient(#172b52, #15203e 65%, #111a33);
+    box-shadow: 0 18px 50px #0008; touch-action: manipulation;
+  }
+  .stars { position:absolute; inset:0; opacity:.4; pointer-events:none;
+    background-image: radial-gradient(#fff 1px, transparent 1.5px);
+    background-size: 43px 47px; }
+  #basket {
+    position:absolute; bottom:18px; left:50%; transform:translateX(-50%);
+    width:84px; height:48px; border-radius:8px 8px 22px 22px;
+    background:linear-gradient(135deg,#ffcf5c,#f28b24);
+    border:3px solid #ffe39a; box-shadow:0 7px 0 #a94f16;
+    display:flex; justify-content:center; align-items:center; font-size:24px;
+    user-select:none;
+  }
+  .item { position:absolute; top:-45px; width:38px; height:38px; display:flex;
+    align-items:center; justify-content:center; font-size:29px; user-select:none;
+    filter:drop-shadow(0 4px 3px #0008); }
+  .hint { text-align:center; color:#d9e5ff; font-size:14px; margin:10px 4px; }
+  .controls { display:flex; gap:12px; justify-content:center; margin-top:10px; }
+  button { border:0; border-radius:14px; padding:13px 22px; font-size:17px;
+    font-weight:800; color:#17203c; background:#ffd166; box-shadow:0 4px 0 #bb8122; }
+  button:active { transform:translateY(3px); box-shadow:0 1px 0 #bb8122; }
+  #overlay { position:absolute; inset:0; z-index:5; display:flex; flex-direction:column;
+    justify-content:center; align-items:center; text-align:center; padding:24px;
+    background:#0b1435df; }
+  #overlay h2 { font-size:30px; margin:0 0 8px; }
+  #overlay p { line-height:1.5; color:#dce7ff; max-width:290px; }
+  #start { margin-top:8px; }
+  .small { font-size:12px; opacity:.75; margin-top:10px; }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div style="text-align:center;margin:0 0 12px;">
+    <div style="font-size:13px;letter-spacing:3px;font-weight:900;color:#ffd166;">SCARKING GAMES</div>
+    <div style="font-size:12px;color:#c8d5f5;margin-top:3px;">PLAY • HAVE FUN • LEVEL UP</div>
+  </div>
+
+  <header>
+    <h1>🪙 Coin Catcher</h1>
+    <div class="scorebox">स्कोर: <span id="score">0</span></div>
+    <div class="scorebox">❤️ <span id="lives">3</span></div>
+  </header>
+  <div id="game" aria-label="Coin Catcher game area">
+    <div class="stars"></div>
+    <div id="basket">🧺</div>
+    <div id="overlay">
+      <h2>SCARKING GAMES</h2>
+      <p>टोकरी को चलाकर गिरते हुए सिक्के पकड़ो। पत्थरों से बचो!<br>मोबाइल पर स्क्रीन के बाएँ-दाएँ हिस्से को छुओ।</p>
+      <button id="start">खेल शुरू करो</button>
+      <div class="small">SCARKING GAMES की पहली गेम रिलीज़</div>
+    </div>
+  </div>
+  <div class="hint">⬅️ बाईं तरफ छुओ = बाएँ · दाईं तरफ छुओ = दाएँ ➡️</div>
+  <div class="controls">
+    <button id="left" aria-label="Move left">⬅️</button>
+    <button id="right" aria-label="Move right">➡️</button>
+  </div>
+</div>
+  <div style="text-align:center;color:#aebde0;font-size:11px;margin-top:12px;">© SCARKING GAMES · Original mini game</div>
+<script>
+(() => {
+  const game = document.getElementById('game');
+  const basket = document.getElementById('basket');
+  const scoreEl = document.getElementById('score');
+  const livesEl = document.getElementById('lives');
+  const overlay = document.getElementById('overlay');
+  const startBtn = document.getElementById('start');
+  let score=0, lives=3, running=false, basketX=0, items=[], last=0, spawn=0, raf=0;
+  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+  function placeBasket(x) {
+    const max=game.clientWidth-basket.offsetWidth;
+    basketX=clamp(x,0,max);
+    basket.style.left=basketX+'px'; basket.style.transform='none';
+  }
+  function reset() {
+    score=0; lives=3; items.forEach(o=>o.el.remove()); items=[];
+    scoreEl.textContent=score; livesEl.textContent=lives;
+    placeBasket((game.clientWidth-basket.offsetWidth)/2);
+  }
+  function makeItem() {
+    const good=Math.random()>.27;
+    const el=document.createElement('div');
+    el.className='item'; el.textContent=good?'🪙':'🪨';
+    const x=Math.random()*(game.clientWidth-40);
+    el.style.left=x+'px'; game.appendChild(el);
+    items.push({el,x,y:-42,good,speed:190+Math.random()*90+score*2});
+  }
+  function endGame() {
+    running=false; cancelAnimationFrame(raf);
+    overlay.innerHTML=`<h2>खेल खत्म!</h2><p>तुम्हारा स्कोर: <b>${score}</b><br>${score>=15?'शानदार खेल!':'अच्छी कोशिश! फिर से खेलो।'}</p><button id="start">दोबारा खेलो</button>`;
+    document.getElementById('start').addEventListener('click', start);
+    overlay.style.display='flex';
+  }
+  function start() {
+    reset(); overlay.style.display='none'; running=true; last=performance.now(); spawn=0;
+    raf=requestAnimationFrame(loop);
+  }
+  function loop(now) {
+    if(!running) return;
+    const dt=Math.min((now-last)/1000,.04); last=now; spawn+=dt;
+    if(spawn>.72){makeItem();spawn=0;}
+    const basketTop=game.clientHeight-18-basket.offsetHeight;
+    for(let i=items.length-1;i>=0;i--){
+      const o=items[i]; o.y+=o.speed*dt; o.el.style.top=o.y+'px';
+      const hit=o.y+34>=basketTop && o.y<=basketTop+42 &&
+        o.x+34>basketX && o.x<basketX+basket.offsetWidth;
+      if(hit){
+        if(o.good){score++;scoreEl.textContent=score;}
+        else {lives--;livesEl.textContent=lives;}
+        o.el.remove();items.splice(i,1);
+      } else if(o.y>game.clientHeight){
+        if(o.good){lives--;livesEl.textContent=lives;}
+        o.el.remove();items.splice(i,1);
+      }
+      if(lives<=0){endGame();return;}
+    }
+    raf=requestAnimationFrame(loop);
+  }
+  function move(dir){ if(running) placeBasket(basketX+dir*game.clientWidth*.18); }
+  game.addEventListener('pointerdown', e=>{
+    if(!running)return;
+    const r=game.getBoundingClientRect();
+    placeBasket(e.clientX-r.left < r.width/2 ? basketX-55 : basketX+55);
+  });
+  document.getElementById('left').addEventListener('click',()=>move(-1));
+  document.getElementById('right').addEventListener('click',()=>move(1));
+  let keys={};
+  window.addEventListener('keydown',e=>{if(e.key==='ArrowLeft')move(-1);if(e.key==='ArrowRight')move(1);});
+  startBtn.addEventListener('click',start);
+  window.addEventListener('resize',()=>placeBasket(clamp(basketX,0,game.clientWidth-basket.offsetWidth)));
+  placeBasket(0);
+})();
+</script>
+</body>
+</html>
